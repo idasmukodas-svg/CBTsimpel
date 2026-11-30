@@ -527,81 +527,88 @@
     }
 
     function kirimNilaiUjian(statusAkhir = "Selesai") {
-      if (!sessionSiswa || sedangMengirimNilai) return;
-      sedangMengirimNilai = true;
+  if (!sessionSiswa || sedangMengirimNilai) return;
+  sedangMengirimNilai = true;
 
-      if (intervalTimerObj) clearInterval(intervalTimerObj);
-      laporkanStatusLive("Aktif Mengerjakan");
+  if (intervalTimerObj) clearInterval(intervalTimerObj);
 
-      let skor = 0;
-      daftarSoal.forEach((soal, idx) => {
-        const tipe = (soal.tipe || "pg").toLowerCase();
-        const ans = jawabanSiswa[idx];
+  let skor = 0;
+  daftarSoal.forEach((soal, idx) => {
+    if (!soal) return;
+    const tipe = (soal.tipe || "pg").toLowerCase();
+    const ans = jawabanSiswa[idx];
 
-        if (tipe === "pg") {
-          if (ans && String(ans).trim().toUpperCase() === String(soal.kunci).trim().toUpperCase()) skor += 1;
-        } else if (tipe === "pg_kompleks") {
-          const kunciArr = Array.isArray(soal.kunci)
-            ? soal.kunci.map((s) => s.toUpperCase())
-            : String(soal.kunci).split(",").map((s) => s.trim().toUpperCase());
-          const siswaArr = Array.isArray(ans) ? ans.map((s) => s.toUpperCase()) : [];
-          if (kunciArr.length > 0) {
-            const benar = siswaArr.filter((v) => kunciArr.includes(v)).length;
-            const salah = siswaArr.filter((v) => !kunciArr.includes(v)).length;
-            const raw = (benar - salah) / kunciArr.length;
-            skor += raw > 0 ? raw : 0;
-          }
-        } else if (tipe === "menjodohkan") {
-          const pairs = [];
-          if (soal.dataMenjodohkan) {
-            soal.dataMenjodohkan.split(";").forEach((p) => {
-              const pt = p.split("->");
-              if (pt.length === 2) pairs.push({ premis: pt[0].trim(), benar: pt[1].trim() });
-            });
-          }
-          const mapS = (typeof ans === "object" && ans !== null) ? ans : {};
-          if (pairs.length > 0) {
-            let bCount = 0;
-            pairs.forEach((p) => {
-              if (String(mapS[p.premis] || "").trim().toLowerCase() === p.benar.toLowerCase()) bCount++;
-            });
-            skor += bCount / pairs.length;
-          }
-        }
-      });
-
-      const nilaiAkhir = Math.round((skor / daftarSoal.length) * 100);
-      const waktuSelesai = new Date().toLocaleString("id-ID");
-
-      dbRef.child("rekapNilai").push({
-        nisn: sessionSiswa.nisn,
-        nama: sessionSiswa.nama,
-        kelas: sessionSiswa.kelas || "-",
-        ujianId: sessionSiswa.ujianId,
-        mapel: sessionSiswa.mapel,
-        judul: sessionSiswa.judul || "-",
-        nilai: nilaiAkhir,
-        waktuSelesai,
-        nisn_ujian: `${sessionSiswa.nisn}_${sessionSiswa.ujianId}`
-      }).then(() => {
-        return laporkanStatusLive(statusAkhir);
-      }).then(() => {
-        izinkanKeluarHalaman = true;
-        localStorage.removeItem("sessionSiswa");
-        bersihkanDataLokalUjian();
-        alert(`Ujian selesai! Nilai Anda: ${nilaiAkhir}`);
-        window.location.href = "siswa.html";
-      }).catch((err) => {
-        sedangMengirimNilai = false;
-        const ulang = confirm(`Gagal mengirim nilai karena gangguan koneksi (${err.message}). Jawaban tetap aman di perangkat. Coba kirim ulang sekarang?`);
-        if (ulang) {
-          kirimNilaiUjian(statusAkhir);
-        } else {
-          mulaiTimerTersinkronisasi(Math.max(0, sisaDetikGlobal));
-        }
-      });
+    if (tipe === "pg") {
+      if (ans && soal.kunci && String(ans).trim().toUpperCase() === String(soal.kunci).trim().toUpperCase()) {
+        skor += 1;
+      }
+    } else if (tipe === "pg_kompleks") {
+      const kunciArr = Array.isArray(soal.kunci)
+        ? soal.kunci.map((s) => String(s).toUpperCase())
+        : String(soal.kunci || "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+      const siswaArr = Array.isArray(ans) ? ans.map((s) => String(s).toUpperCase()) : [];
+      if (kunciArr.length > 0) {
+        const benar = siswaArr.filter((v) => kunciArr.includes(v)).length;
+        const salah = siswaArr.filter((v) => !kunciArr.includes(v)).length;
+        const raw = (benar - salah) / kunciArr.length;
+        skor += raw > 0 ? raw : 0;
+      }
+    } else if (tipe === "menjodohkan") {
+      const pairs = [];
+      if (soal.dataMenjodohkan) {
+        soal.dataMenjodohkan.split(";").forEach((p) => {
+          const pt = p.split("->");
+          if (pt.length === 2) pairs.push({ premis: pt[0].trim(), benar: pt[1].trim() });
+        });
+      }
+      const mapS = (typeof ans === "object" && ans !== null) ? ans : {};
+      if (pairs.length > 0) {
+        let bCount = 0;
+        pairs.forEach((p) => {
+          if (String(mapS[p.premis] || "").trim().toLowerCase() === p.benar.toLowerCase()) bCount++;
+        });
+        skor += bCount / pairs.length;
+      }
     }
+  });
 
+  const jumlahSoalValid = daftarSoal.filter((s) => s !== null).length || 1;
+  const nilaiAkhir = Number.isFinite((skor / jumlahSoalValid) * 100)
+    ? Math.round((skor / jumlahSoalValid) * 100)
+    : 0;
+  const waktuSelesai = new Date().toLocaleString("id-ID");
+
+  const payloadRekap = {
+    nisn: String(sessionSiswa.nisn),
+    nama: String(sessionSiswa.nama || "-"),
+    kelas: String(sessionSiswa.kelas || "-"),
+    ujianId: String(sessionSiswa.ujianId),
+    mapel: String(sessionSiswa.mapel || "Umum"),
+    judul: String(sessionSiswa.judul || "-"),
+    nilai: nilaiAkhir,
+    waktuSelesai,
+    nisn_ujian: `${sessionSiswa.nisn}_${sessionSiswa.ujianId}`
+  };
+
+  dbRef.child("rekapNilai").push(payloadRekap)
+    .then(() => laporkanStatusLive(statusAkhir))
+    .then(() => {
+      izinkanKeluarHalaman = true;
+      localStorage.removeItem("sessionSiswa");
+      bersihkanDataLokalUjian();
+      alert(`Ujian selesai! Nilai Anda: ${nilaiAkhir}`);
+      window.location.href = "siswa.html";
+    })
+    .catch((err) => {
+      sedangMengirimNilai = false;
+      const ulang = confirm(`Gagal mengirim nilai (${err.message}). Jawaban tetap aman di perangkat. Coba kirim ulang sekarang?`);
+      if (ulang) {
+        kirimNilaiUjian(statusAkhir);
+      } else {
+        mulaiTimerTersinkronisasi(Math.max(0, sisaDetikGlobal));
+      }
+    });
+}
     // Deteksi Pelanggaran Pindah Tab / Layar
     document.addEventListener("visibilitychange", () => {
       if (!sessionSiswa) return;
