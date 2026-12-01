@@ -56,6 +56,11 @@
         <h4 class="fw-bold mt-2">Proteksi Dashboard Admin</h4>
         <p class="text-muted small">Masukkan password admin untuk mengakses sistem CBTsimpel</p>
       </div>
+
+      <!-- PESAN KUNCI AKUN ADMIN -->
+      <div id="pesanKunciAdmin" class="alert alert-danger fw-bold text-center small mb-3" role="alert">
+        AKUN SEMENTARA DIKUNCI SAMPAI KEPALA SEKOLAH NGRIRIM KOPI SAKILO TITIIKKKKKKK
+      </div>
       
       <form id="formLoginAdmin" onsubmit="prosesLoginAdmin(event)">
         <div class="mb-3">
@@ -73,6 +78,25 @@
     </div>
   </div>
 </div>
+
+<script>
+  const KUNCI_ADMIN_AKTIF = true;
+  const PESAN_KUNCI_ADMIN = "AKUN SEMENTARA DIKUNCI SAMPAI KEPALA SEKOLAH NGRIRIM KOPI SAKILO TITIIKKKKKKK";
+
+  function prosesLoginAdmin(event) {
+    event.preventDefault();
+
+    if (KUNCI_ADMIN_AKTIF) {
+      const alertEl = document.getElementById("pesanKunciAdmin");
+      if (alertEl) {
+        alertEl.textContent = PESAN_KUNCI_ADMIN;
+        alertEl.classList.remove("d-none");
+      }
+      alert(PESAN_KUNCI_ADMIN);
+      return false;
+    }
+
+   
 
 <!-- KONTEN UTAMA DASHBOARD -->
 <div id="dashboardContainer" class="container-fluid d-none">
